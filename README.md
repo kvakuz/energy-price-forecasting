@@ -44,7 +44,10 @@ Data is stored as monthly Parquet files and can be queried with DuckDB:
 
 ```python
 from epf.data.store import connect
-connect().sql("SELECT date_trunc('month', ts_utc) m, avg(price_pln_mwh) FROM pse_price GROUP BY m ORDER BY m")
+
+connect().sql(
+    "SELECT date_trunc('month', ts_utc) m, avg(price_pln_mwh) FROM pse_price GROUP BY m ORDER BY m"
+)
 ```
 
 ## Data sources
