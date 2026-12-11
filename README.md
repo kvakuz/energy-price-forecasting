@@ -8,7 +8,7 @@ and measure how much money the strategy would have made in a realistic backtest.
 
 ## Goals
 
-1. **Data pipeline** – prices, load, wind/solar forecasts (ENTSO-E, PSE) and weather (Open-Meteo).
+1. **Data pipeline** – prices, load, wind/solar forecasts (PSE, Energy-Charts) and weather (Open-Meteo).
 2. **Forecasting** – baselines, LEAR benchmark, LightGBM, probabilistic (quantile) forecasts with conformal calibration.
 3. **Honest backtesting** – rolling-origin evaluation using only information available before the D-1 12:00 gate closure.
 4. **Battery optimisation** – linear programming schedule (capacity, power, efficiency, degradation cost),
@@ -35,11 +35,10 @@ Requires [uv](https://docs.astral.sh/uv/) and Python 3.13.
 
 ```bash
 uv sync
-cp .env.example .env   # then add your ENTSO-E API key
 ```
 
 ## Data sources
 
-- [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/) – day-ahead prices, load, generation forecasts
-- [PSE](https://www.pse.pl/) – Polish TSO reports
+- [PSE](https://raporty.pse.pl/) – Polish TSO market data: RCE prices, load, day-ahead wind/solar forecasts
+- [Energy-Charts](https://www.energy-charts.info/) – historical day-ahead prices (CC BY 4.0, Bundesnetzagentur | SMARD.de)
 - [Open-Meteo](https://open-meteo.com/) – historical weather
