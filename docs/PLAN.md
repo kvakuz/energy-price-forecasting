@@ -1,7 +1,7 @@
 # Plan projektu
 
-Status (2026-12-11): **etap 0 – szkielet gotowy**. Klucz ENTSO-E **nie jest wymagany** –
-startujemy na PSE + Energy-Charts + Open-Meteo (sprawdzone 2026-12-11). ENTSO-E = opcjonalne rozszerzenie.
+Status (2026-12-11): **etapy 0, 0b i 1 gotowe** (szkielet, narzędzia, pipeline danych).
+Klucz ENTSO-E **nie jest wymagany** – PSE + Energy-Charts + Open-Meteo. ENTSO-E = opcjonalne rozszerzenie.
 
 ## Kluczowa zasada
 Prognoza na dzień D może używać **tylko informacji dostępnych przed 12:00 dnia D-1**
@@ -11,34 +11,58 @@ Od 1.10.2025 rynek day-ahead działa w okresach 15-minutowych (wcześniej godzin
 ## Dane
 Wszystko bez klucza API.
 
-| Co | Skąd | Zakres |
-|---|---|---|
-| Ceny day-ahead PL (EUR, godzinowe; + DE i inne strefy) | Energy-Charts `api.energy-charts.info/price?bzn=PL` (licencja CC BY 4.0) | od 2016 |
-| RCE – cena rynkowa PL (PLN, 15 min) | PSE `api.raporty.pse.pl/api/rce-pln` | od 14.06.2024 |
-| Prognozy D-1: zapotrzebowanie, wiatr, PV (z `publication_ts`!) | PSE `pk5l-wp` | od 14.06.2024 |
-| Zapotrzebowanie i generacja faktyczna (wiatr, PV) | PSE `kse-load`, `his-wlk-cal`; Energy-Charts `public_power?country=pl` | PSE od 06.2024, E-C dłużej |
-| Ceny bilansujące (rozszerzenie) | PSE `crb-rozl` | od 06.2024 |
-| Pogoda | Open-Meteo (archive + historical forecast) | dziesiątki lat |
-| Święta | `holidays` | – |
-| (opcj.) ENTSO-E, gaz TTF, CO2 EUA | później | – |
+| Źródło w kodzie | Co | Skąd | Zakres |
+|---|---|---|---|
+| `energy_charts_price` | Cena day-ahead PL, EUR/MWh (godz., od 10.2025 15 min) | Energy-Charts `price?bzn=PL`, CC BY 4.0 | od 2016 |
+| `pse_price` | **Cena day-ahead (SDAC) PL, PLN/MWh, 15 min – TARGET** | PSE `csdac-pln` (publikacja ~13:00–14:00 D-1) | od 14.06.2024 |
+| `pse_actuals` | Faktyczne zapotrzebowanie, wiatr, PV (MW) | PSE `his-wlk-cal` | od 14.06.2024 |
+| `pse_load` | Faktyczne obciążenie KSE (+ najnowsza prognoza PSE) | PSE `kse-load` | od 14.06.2024 |
+| `weather_forecast` | **Prognozy pogody wydane 2 dni wcześniej** (temp., wiatr 100 m, promieniowanie, zachmurzenie), 8 punktów | Open-Meteo previous-runs (`*_previous_day2`) | od ~03.2024 |
+| (rozszerzenie) | Ceny bilansujące | PSE `crb-rozl` | od 06.2024 |
 
-API PSE: OData, parametry `$filter=business_date eq 'RRRR-MM-DD'`, `$first=N`, stronicowanie przez `nextLink`
-(`$top` nie działa).
+API PSE: OData, `$filter=business_date ge '…' and business_date le '…'`, `$select`, `$first`,
+stronicowanie przez `nextLink` (`$top` nie działa). `dtime_utc` = KONIEC okresu.
 
-**Strategia okresów:** długa historia (2016+) z Energy-Charts + pogoda → EDA i trening;
-główny, „uczciwy” backtest na okresie 06.2024+ (prawdziwe prognozy PSE z czasem publikacji).
-Uwaga: generacja faktyczna to NIE prognoza – jako cecha tylko z opóźnieniem (wyciek danych!).
+**⚠️ Ważne ustalenie (2026-12-11):** prognozy PSE (`pk5l-wp`, `load_fcst` w `kse-load`) API zwraca tylko
+w **najnowszej wersji** (aktualizowanej w trakcie doby D) – to NIE są prognozy znane o 12:00 D-1.
+Używanie ich = wyciek danych. Dlatego point-in-time zapewniają **prognozy pogody Open-Meteo z wyprzedzeniem
+2 dni** (wydane najpóźniej D-2 23:00 UTC < D-1 12:00), a z nich budujemy własne prognozy wiatru/PV/popytu.
+Dane faktyczne PSE – tylko jako cechy opóźnione (np. wczoraj i wcześniej, z uwzględnieniem `publication_ts`).
+
+**Jakość danych (pierwsze pobranie 2026-12-11, `uv run epf check`):** PSE i pogoda bez luk i duplikatów.
+Energy-Charts ma luki tylko w 2016 (~115 dni) i 2017 (~14 dni) → historię cen bierzemy **od 2018**.
+Kontrola krzyżowa: cena PSE (PLN) vs Energy-Charts (EUR) – korelacja 0,9995, implikowany kurs ~4,26 EUR/PLN.
+
+**Strategia okresów:** długa historia cen (2016+) → EDA, sezonowość, modele tylko-cenowe;
+główny „uczciwy” backtest na okresie 06.2024+ (cena PSE + prognozy pogody point-in-time).
+
+## Co wyróżnia projekt (obowiązkowe, nie opcjonalne)
+1. **Uczciwe dane z chwili decyzji (point-in-time / vintage data)** – model widzi tylko informacje
+   dostępne przed 12:00 D-1: prognozy pogody wydane ≥ 2 dni wcześniej, dane faktyczne z `publication_ts`
+   przed bramką; testy, które to sprawdzają.
+2. **Wartość prognozy w złotówkach** – porównanie modeli nie tylko po MAE, ale po zysku baterii;
+   pokazać, że ranking po błędzie ≠ ranking po zysku (liczy się trafienie dołków i szczytów).
+3. **Optymalizacja w warunkach niepewności** – plan baterii na scenariuszach z rozkładu prognozy
+   (stochastic programming) vs plan deterministyczny na prognozie punktowej vs perfect foresight.
+4. **Działanie na żywo** – GitHub Actions codziennie: pobranie danych → prognoza → plan baterii → zapis
+   do publicznej historii; po kilku miesiącach prawdziwe wyniki out-of-sample (paper trading).
+
+Warsztat przeniesiony z projektu piłkarskiego: testy Diebolda-Mariano, bootstrap blokowy, raport w Quarto.
 
 ## Etapy (każdy = osobna gałąź + Pull Request)
 - [x] **0. Szkielet** – uv, struktura, README, .gitignore, CLAUDE.md
-- [ ] **0b. Narzędzia** – ruff, pytest, GitHub Actions; repozytorium na GitHubie
-- [ ] **1. Pipeline danych** (~1 tydz.) – pobieranie 2019–2025, DST, braki, 60→15 min, Parquet + DuckDB, testy jakości
+- [x] **0b. Narzędzia** – ruff, pytest, GitHub Actions; repozytorium na GitHubie
+- [x] **1. Pipeline danych** (~1 tydz.) – Energy-Charts 2016+, PSE 06.2024+, Open-Meteo; czas w UTC,
+      DST, braki, 60→15 min, Parquet + DuckDB, testy jakości, `publication_ts` zachowane
 - [ ] **2. EDA** (~3–4 dni) – sezonowość, krzywa kaczki, ujemne ceny, kryzys 2022
-- [ ] **3. Baseline + backtest** (~1 tydz.) – modele naiwne, rolling-origin, MAE/RMSE/sMAPE, LEAR (`epftoolbox`)
-- [ ] **4. ML + niepewność** (~1–2 tyg.) – LightGBM, kwantyle, conformal prediction, SHAP
+- [ ] **3. Baseline + backtest** (~1 tydz.) – modele naiwne, rolling-origin, MAE/RMSE/sMAPE, LEAR (`epftoolbox`),
+      test Diebolda-Mariano; test braku wycieku danych (punkt 1)
+- [ ] **4. ML + niepewność** (~1–2 tyg.) – LightGBM, kwantyle, conformal prediction, pinball/CRPS, SHAP
 - [ ] **5. Bateria** (~1–2 tyg.) – LP (`pulp`/`cvxpy`): SoC, moc, sprawność, koszt cyklu;
-      strategie: perfect foresight / prognoza modelu / baseline / reguła noc-wieczór
-- [ ] **6. Dashboard + README** (~1 tydz.) – Streamlit, wykresy, wnioski
+      strategie: perfect foresight / deterministyczna / **stochastyczna (scenariusze)** / baseline / reguła;
+      **wartość prognozy w zł** (punkt 2 i 3)
+- [ ] **6. Na żywo** (~1 tydz.) – GitHub Actions: codzienna prognoza + plan baterii + historia wyników (punkt 4)
+- [ ] **7. Raport + dashboard** (~1 tydz.) – Quarto (GitHub Pages) i/lub Streamlit, README z wnioskami
 
 ## Rozszerzenia
 Inne kraje (DE, CZ, SK), intraday, bateria na rynku bilansującym (PSE `crb-rozl`), N-HiTS,
