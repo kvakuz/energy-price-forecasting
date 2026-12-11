@@ -29,6 +29,10 @@ Używanie ich = wyciek danych. Dlatego point-in-time zapewniają **prognozy pogo
 2 dni** (wydane najpóźniej D-2 23:00 UTC < D-1 12:00), a z nich budujemy własne prognozy wiatru/PV/popytu.
 Dane faktyczne PSE – tylko jako cechy opóźnione (np. wczoraj i wcześniej, z uwzględnieniem `publication_ts`).
 
+**Jakość danych (pierwsze pobranie 2026-12-11, `uv run epf check`):** PSE i pogoda bez luk i duplikatów.
+Energy-Charts ma luki tylko w 2016 (~115 dni) i 2017 (~14 dni) → historię cen bierzemy **od 2018**.
+Kontrola krzyżowa: cena PSE (PLN) vs Energy-Charts (EUR) – korelacja 0,9995, implikowany kurs ~4,26 EUR/PLN.
+
 **Strategia okresów:** długa historia cen (2016+) → EDA, sezonowość, modele tylko-cenowe;
 główny „uczciwy” backtest na okresie 06.2024+ (cena PSE + prognozy pogody point-in-time).
 
