@@ -1,0 +1,276 @@
+"""Static matplotlib figures for the notebooks, README and report.
+
+Colours: validated categorical order (blue, orange, aqua), a one-hue blue sequential ramp
+for densities and heatmaps, neutral inks for text and axes.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.ticker import FuncFormatter
+
+FIG_DIR = Path(__file__).resolve().parents[2] / "report" / "figures"
+
+BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
+SERIES = (BLUE, ORANGE, AQUA)
+INK, INK_2, GRID, BASE = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+BLUE_RAMP = LinearSegmentedColormap.from_list(
+    "blue_seq", ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
+)
+THOUSANDS = FuncFormatter(lambda v, _: f"{v:,.0f}".replace(",", " "))
+
+
+def _style(ax: plt.Axes, title: str, subtitle: str, grid: str | None = "y") -> None:
+    ax.set_title(title, loc="left", fontsize=13, color=INK, fontweight="bold", pad=24)
+    ax.text(0, 1.02, subtitle, transform=ax.transAxes, fontsize=9.5, color=INK_2, va="bottom")
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(BASE)
+    ax.tick_params(colors=INK_2, labelsize=9)
+    if grid:
+        ax.grid(axis=grid, color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+
+
+def _label(ax: plt.Axes, x: str = "", y: str = "") -> None:
+    ax.set_xlabel(x, color=INK_2, fontsize=9.5)
+    ax.set_ylabel(y, color=INK_2, fontsize=9.5)
+
+
+def save(fig: plt.Figure, name: str, fig_dir: Path | None = None) -> Path:
+    path = (fig_dir or FIG_DIR) / f"{name}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=160, bbox_inches="tight", facecolor="white")
+    return path
+
+
+def price_history(band: pd.DataFrame) -> plt.Figure:
+    """Monthly mean day-ahead price with the P10-P90 band of hourly prices."""
+    fig, ax = plt.subplots(figsize=(9, 4.4))
+    ax.fill_between(band["month"], band["p10"], band["p90"], color=BLUE, alpha=0.18, lw=0)
+    ax.plot(band["month"], band["mean"], color=BLUE, lw=2)
+    ax.axhline(0, color=BASE, lw=1)
+    notes = []
+    crisis = band[band["month"].dt.year == 2022]
+    if not crisis.empty:
+        peak = crisis.loc[crisis["mean"].idxmax()]
+        notes.append(
+            (peak, f"Energy crisis\n{peak['month']:%b %Y}: {peak['mean']:.0f} €/MWh", (25, 10))
+        )
+    last = band.iloc[-1]
+    notes.append(
+        (last, f"{last['month']:%b %Y} (month to date)\n{last['mean']:.0f} €/MWh", (-150, 25))
+    )
+    for row, text, offset in notes:
+        ax.annotate(
+            text,
+            (row["month"], row["mean"]),
+            xytext=offset,
+            textcoords="offset points",
+            fontsize=9,
+            color=INK,
+            arrowprops=dict(arrowstyle="-", color=INK_2, lw=0.8),
+        )
+    ax.text(
+        band["month"].iloc[3],
+        band["p90"].iloc[:12].max() + 15,
+        "P10–P90 of hourly prices",
+        fontsize=9,
+        color=INK_2,
+    )
+    _style(ax, "Polish day-ahead price, 2018–2026", "Monthly mean of hourly prices, EUR/MWh")
+    _label(ax, y="EUR/MWh")
+    ax.xaxis.set_major_locator(mdates.YearLocator())
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    return fig
+
+
+def negative_hours(neg: pd.DataFrame) -> plt.Figure:
+    fig, ax = plt.subplots(figsize=(8, 4))
+    ax.bar(neg["year"], neg["negative_hours"], color=BLUE, width=0.6)
+    for x, v in zip(neg["year"], neg["negative_hours"], strict=True):
+        if v > 0:
+            ax.text(x, v + 6, f"{v:.0f} h", ha="center", fontsize=9, color=INK)
+    _style(
+        ax,
+        "Negative prices went from zero to ~300 hours a year",
+        "Hours per year with a negative day-ahead price in Poland (15-min periods count as ¼ h); "
+        "2026 to date",
+    )
+    ax.set_xticks(neg["year"])
+    _label(ax, y="hours")
+    return fig
+
+
+def duck_curve(profile: pd.DataFrame) -> plt.Figure:
+    """Average intraday price profile, April–September, one line per year."""
+    fig, ax = plt.subplots(figsize=(9, 4.6))
+    ends = []
+    for (year, s), color in zip(profile.items(), SERIES, strict=False):
+        ax.plot(s.index, s.to_numpy(), color=color, lw=2, label=str(year))
+        ax.plot([s.index[-1]], [s.iloc[-1]], marker="o", ms=4, color=color)
+        ends.append([float(s.iloc[-1]), str(year)])
+    # Direct labels at the line ends, pushed apart so they never overlap.
+    ends.sort()
+    min_gap = 0.045 * (profile.max().max() - min(0, profile.min().min()))
+    for i in range(1, len(ends)):
+        ends[i][0] = max(ends[i][0], ends[i - 1][0] + min_gap)
+    for y, year in ends:
+        ax.text(24.25, y, year, color=INK, fontsize=9, va="center")
+    leg = ax.legend(loc="upper left", frameon=False, fontsize=9, ncols=len(ends))
+    for t in leg.get_texts():
+        t.set_color(INK)
+    ax.axhline(0, color=BASE, lw=1)
+    ax.axvspan(10, 15, color=GRID, alpha=0.6, lw=0)
+    ax.text(
+        12.5,
+        ax.get_ylim()[1] * 0.95,
+        "solar\nmidday",
+        ha="center",
+        va="top",
+        fontsize=9,
+        color=INK_2,
+    )
+    _style(
+        ax,
+        "The duck curve: cheap solar middays, expensive evenings",
+        "Mean day-ahead price by local time of day, April–September, PLN/MWh",
+    )
+    ax.set_xticks(range(0, 25, 3))
+    ax.set_xlim(0, 25.5)
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:02.0f}:00"))
+    _label(ax, x="local time (Europe/Warsaw)", y="PLN/MWh")
+    return fig
+
+
+def price_heatmap(table: pd.DataFrame) -> plt.Figure:
+    fig, ax = plt.subplots(figsize=(8, 5.4))
+    im = ax.imshow(table.to_numpy(), aspect="auto", cmap=BLUE_RAMP, origin="upper")
+    ax.set_xticks(
+        range(12),
+        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+    )
+    ax.set_yticks(range(0, 24, 3), [f"{h:02d}:00" for h in range(0, 24, 3)])
+    cb = fig.colorbar(im, ax=ax, shrink=0.85)
+    cb.ax.tick_params(colors=INK_2, labelsize=8)
+    cb.outline.set_visible(False)
+    cb.set_label("PLN/MWh", color=INK_2, fontsize=9)
+    _style(
+        ax,
+        "When is power cheap?",
+        "Mean price by local hour and month, PLN/MWh (Jun–Dec average 3 years, Jan–May 2)",
+        grid=None,
+    )
+    for side in ("left", "bottom"):
+        ax.spines[side].set_visible(False)
+    return fig
+
+
+def merit_order(df: pd.DataFrame, curve: pd.DataFrame) -> plt.Figure:
+    """Price against residual load (demand minus wind and solar)."""
+    fig, ax = plt.subplots(figsize=(9, 5))
+    hb = ax.hexbin(
+        df["residual_mw"] / 1000,
+        df["price_pln_mwh"],
+        gridsize=60,
+        cmap=BLUE_RAMP,
+        mincnt=3,
+        bins="log",
+        linewidths=0,
+    )
+    ax.plot(curve["x"] / 1000, curve["median"], color=ORANGE, lw=2.2)
+    last = curve.iloc[-1]
+    ax.text(last["x"] / 1000 + 0.3, last["median"], "median", color=INK, fontsize=9, va="center")
+    ax.axhline(0, color=BASE, lw=1)
+    cb = fig.colorbar(hb, ax=ax, shrink=0.85)
+    cb.ax.tick_params(colors=INK_2, labelsize=8)
+    cb.outline.set_visible(False)
+    cb.set_label("15-min periods (log)", color=INK_2, fontsize=9)
+    _style(
+        ax,
+        "Price follows residual load (the merit order)",
+        "Each 15-min period, Jun 2024 – Dec 2026. Residual load = demand − wind − solar",
+        grid=None,
+    )
+    ax.yaxis.set_major_formatter(THOUSANDS)
+    _label(ax, x="residual load, GW", y="PLN/MWh")
+    return fig
+
+
+def forecast_skill(df: pd.DataFrame) -> plt.Figure:
+    """Point-in-time weather forecasts (issued 2 days ahead) vs actual generation."""
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6))
+    panels = [
+        (
+            "wind_speed",
+            "wind_mw",
+            "Wind: forecast wind speed at 100 m (km/h)",
+            "wind generation, GW",
+        ),
+        ("radiation", "solar_mw", "Solar: forecast radiation (W/m²)", "solar generation, GW"),
+    ]
+    for ax, (x, y, xl, yl) in zip(axes, panels, strict=True):
+        ax.hexbin(
+            df[x], df[y] / 1000, gridsize=45, cmap=BLUE_RAMP, mincnt=2, bins="log", linewidths=0
+        )
+        r = np.corrcoef(df[x], df[y])[0, 1]
+        ax.text(
+            0.03,
+            0.95,
+            f"r = {r:.2f}",
+            transform=ax.transAxes,
+            fontsize=11,
+            color=INK,
+            fontweight="bold",
+            va="top",
+        )
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+        for side in ("left", "bottom"):
+            ax.spines[side].set_color(BASE)
+        ax.tick_params(colors=INK_2, labelsize=9)
+        _label(ax, x=xl, y=yl)
+    fig.suptitle(
+        "Weather forecasts made two days earlier already explain most of wind and solar",
+        x=0.06,
+        ha="left",
+        fontsize=13,
+        fontweight="bold",
+        color=INK,
+        y=1.04,
+    )
+    fig.text(
+        0.06,
+        0.965,
+        "Hourly, Jun 2024 – Dec 2026. Forecasts are point-in-time: issued "
+        "before the day-ahead gate closure",
+        fontsize=9.5,
+        color=INK_2,
+    )
+    return fig
+
+
+def spread(monthly: pd.DataFrame) -> plt.Figure:
+    """Median daily max–min price spread per month, with the interquartile range."""
+    fig, ax = plt.subplots(figsize=(9, 4.4))
+    x = monthly["month"]
+    ax.bar(x, monthly["median"], width=20, color=BLUE)
+    ax.vlines(x, monthly["p25"], monthly["p75"], color=INK_2, lw=1)
+    _style(
+        ax,
+        "The battery's opportunity: daily price spread",
+        "Median of daily (max − min) day-ahead price per month, PLN/MWh; lines = interquartile "
+        f"range. Last month to {monthly.attrs.get('last_day', 'date')}",
+    )
+    ax.yaxis.set_major_formatter(THOUSANDS)
+    ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=(1, 7)))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+    _label(ax, y="PLN/MWh")
+    return fig

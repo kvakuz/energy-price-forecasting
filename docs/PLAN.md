@@ -1,6 +1,6 @@
 # Plan projektu
 
-Status (2026-12-11): **etapy 0, 0b i 1 gotowe** (szkielet, narzędzia, pipeline danych).
+Status (2026-12-11): **etapy 0, 0b, 1 i 2 gotowe** (szkielet, narzędzia, pipeline danych, EDA).
 Klucz ENTSO-E **nie jest wymagany** – PSE + Energy-Charts + Open-Meteo. ENTSO-E = opcjonalne rozszerzenie.
 
 ## Kluczowa zasada
@@ -54,7 +54,10 @@ Warsztat przeniesiony z projektu piłkarskiego: testy Diebolda-Mariano, bootstra
 - [x] **0b. Narzędzia** – ruff, pytest, GitHub Actions; repozytorium na GitHubie
 - [x] **1. Pipeline danych** (~1 tydz.) – Energy-Charts 2016+, PSE 06.2024+, Open-Meteo; czas w UTC,
       DST, braki, 60→15 min, Parquet + DuckDB, testy jakości, `publication_ts` zachowane
-- [ ] **2. EDA** (~3–4 dni) – sezonowość, krzywa kaczki, ujemne ceny, kryzys 2022
+- [x] **2. EDA** – `notebooks/01_eda.ipynb`, wykresy w `report/figures/`. Wnioski:
+      krzywa kaczki (luka południe–wieczór ~650–870 zł/MWh), cena ~ obciążenie rezydualne (ρ=0,75,
+      nieliniowo → modele drzewiaste), prognozy pogody point-in-time: r=0,82 wiatr, 0,92 PV;
+      ujemne ceny 0 → ~300 h/rok; benchmark „ta sama godzina wczoraj”: MAE 143 zł/MWh
 - [ ] **3. Baseline + backtest** (~1 tydz.) – modele naiwne, rolling-origin, MAE/RMSE/sMAPE, LEAR (`epftoolbox`),
       test Diebolda-Mariano; test braku wycieku danych (punkt 1)
 - [ ] **4. ML + niepewność** (~1–2 tyg.) – LightGBM, kwantyle, conformal prediction, pinball/CRPS, SHAP
