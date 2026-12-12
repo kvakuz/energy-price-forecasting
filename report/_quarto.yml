@@ -11,6 +11,7 @@ website:
   title: "Polish day-ahead power: forecasts & battery"
   site-url: https://kvakuz.github.io/energy-price-forecasting/
   repo-url: https://github.com/kvakuz/energy-price-forecasting
+  repo-subdir: report
   repo-actions: [source, issue]
   navbar:
     right:
