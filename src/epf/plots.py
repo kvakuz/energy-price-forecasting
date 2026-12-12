@@ -483,3 +483,96 @@ def shap_groups(groups: pd.Series) -> plt.Figure:
     )
     _label(ax, x="Mean |SHAP|, PLN/MWh")
     return fig
+
+
+# --- stage 5: battery arbitrage ---------------------------------------------------------------
+STRATEGY_LABELS = {
+    "perfect": "Perfect foresight",
+    "point:naive_d1": "Naive (D-1)",
+    "point:lear": "LEAR",
+    "point:lgbm": "LightGBM",
+    "point:ensemble": "Ensemble",
+    "stoch:lam=0": "Scenarios (risk neutral)",
+    "stoch:lam=0.3": "Scenarios, CVaR λ=0.3",
+    "stoch:lam=0.6": "Scenarios, CVaR λ=0.6",
+    "stoch:lam=0.9": "Scenarios, CVaR λ=0.9",
+}
+
+
+def battery_value(summary: pd.DataFrame) -> plt.Figure:
+    """Annual profit per strategy, with the share of the perfect-foresight profit."""
+    s = summary.sort_values("PLN / MW / year")
+    fig, ax = plt.subplots(figsize=(8.5, 0.5 * len(s) + 1.6))
+    colors = [BASE if k == "perfect" else BLUE for k in s.index]
+    vals = s["PLN / MW / year"].to_numpy() / 1000
+    ax.barh([STRATEGY_LABELS.get(k, k) for k in s.index], vals, color=colors, height=0.55)
+    for y, (v, pct) in enumerate(zip(vals, s["% of perfect"], strict=True)):
+        ax.text(
+            v + vals.max() * 0.01, y, f"{v:.0f}k  ·  {pct:.0f}%", va="center", fontsize=9, color=INK
+        )
+    ax.set_xlim(0, vals.max() * 1.2)
+    _style(
+        ax,
+        "What is a better forecast worth?",
+        f"Battery 1 MW / 2 MWh, day-ahead arbitrage, {summary.attrs.get('n_days', '')} days; "
+        "thousand PLN per year and % of perfect foresight",
+        grid="x",
+    )
+    _label(ax, x="Profit, thousand PLN per MW per year")
+    return fig
+
+
+def risk_return(summary: pd.DataFrame) -> plt.Figure:
+    """Mean profit vs. worst day for the scenario strategies (CVaR weight lambda)."""
+    stoch = [k for k in summary.index if k.startswith("stoch:")]
+    pts = [k for k in ("point:lgbm", "point:lear", "point:naive_d1") if k in summary.index]
+    fig, ax = plt.subplots(figsize=(7.5, 4.8))
+    x = summary.loc[stoch, "worst day PLN"]
+    y = summary.loc[stoch, "PLN / MW / year"] / 1000
+    ax.plot(x, y, color=BLUE, lw=2, marker="o", ms=7, label="Scenarios, increasing CVaR weight")
+    for k in stoch:
+        ax.annotate(
+            f"λ={k.split('=')[1]}",
+            (x[k], y[k]),
+            xytext=(6, 6),
+            textcoords="offset points",
+            fontsize=8.5,
+            color=INK_2,
+        )
+    for k, color in zip(pts, (ORANGE, AQUA, INK_2), strict=False):
+        ax.plot(
+            summary.loc[k, "worst day PLN"],
+            summary.loc[k, "PLN / MW / year"] / 1000,
+            marker="s",
+            ms=7,
+            ls="none",
+            color=color,
+            label=STRATEGY_LABELS[k],
+        )
+    ax.legend(loc="upper left", frameon=False, fontsize=9)
+    _style(
+        ax,
+        "Risk vs. return",
+        "Annual profit vs. the worst single day, battery 1 MW / 2 MWh",
+        grid="both",
+    )
+    _label(ax, x="Worst day, PLN (further right = safer)", y="Profit, thousand PLN / MW / year")
+    return fig
+
+
+def cumulative_profit(
+    results: pd.DataFrame,
+    strategies=("perfect", "stoch:lam=0", "point:lgbm", "point:lear", "point:naive_d1"),
+) -> plt.Figure:
+    p = results.pivot_table(index="day", columns="strategy", values="profit_pln").sort_index()
+    c = p[list(strategies)].cumsum() / 1000
+    fig, ax = plt.subplots(figsize=(9, 4.6))
+    colors = [BASE, BLUE, ORANGE, AQUA, INK_2]
+    for k, color in zip(strategies, colors, strict=False):
+        ax.plot(c.index, c[k], color=color, lw=2, label=STRATEGY_LABELS.get(k, k))
+    ax.legend(loc="upper left", frameon=False, fontsize=9)
+    _style(ax, "Cumulative profit of a 1 MW / 2 MWh battery", "Thousand PLN, day-ahead only")
+    ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=(1, 4, 7, 10)))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+    _label(ax, y="Thousand PLN")
+    return fig

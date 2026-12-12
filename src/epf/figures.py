@@ -61,10 +61,24 @@ def build_backtest(results: pd.DataFrame | None = None) -> dict[str, plots.plt.F
     }
 
 
+def build_battery() -> dict[str, plots.plt.Figure]:
+    """Battery figures from data/results/battery.parquet (run ``epf battery`` first)."""
+    from epf.battery import backtest as bb
+
+    r = bb.load()
+    s = bb.summary(r)
+    return {
+        "battery_value": plots.battery_value(s),
+        "risk_return": plots.risk_return(s),
+        "cumulative_profit": plots.cumulative_profit(r),
+    }
+
+
 def main() -> None:
     figs = build_all()
     try:
         figs |= build_backtest()
+        figs |= build_battery()
     except FileNotFoundError:
         print("no backtest results yet: run `uv run epf backtest` for the model figures")
     for name, fig in figs.items():

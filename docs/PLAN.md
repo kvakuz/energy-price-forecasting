@@ -1,6 +1,6 @@
 # Plan projektu
 
-Status (2026-12-12): **etapy 0–4 gotowe** (szkielet, narzędzia, pipeline danych, EDA, benchmarki, ML + niepewność).
+Status (2026-12-12): **etapy 0–5 gotowe** (szkielet, narzędzia, pipeline danych, EDA, benchmarki, ML + niepewność, bateria).
 Klucz ENTSO-E **nie jest wymagany** – PSE + Energy-Charts + Open-Meteo. ENTSO-E = opcjonalne rozszerzenie.
 
 ## Kluczowa zasada
@@ -70,9 +70,12 @@ Warsztat przeniesiony z projektu piłkarskiego: testy Diebolda-Mariano, bootstra
       Wynik: LightGBM MAE 109 (−8% vs LEAR, DM p<0,001), ensemble 107; surowe kwantyle za wąskie
       (90% → pokrycie 75%), CQR → 88% i istotnie niższy pinball. Jesień 2026: ceny powyżej zakresu
       treningowego → drzewa tracą przewagę nad LEAR.
-- [ ] **5. Bateria** (~1–2 tyg.) – LP (`pulp`/`cvxpy`): SoC, moc, sprawność, koszt cyklu;
-      strategie: perfect foresight / deterministyczna / **stochastyczna (scenariusze)** / baseline / reguła;
-      **wartość prognozy w zł** (punkt 2 i 3)
+- [x] **5. Bateria** – LP (scipy/HiGHS), 1 MW / 2 MWh, sprawność 88%, koszt zużycia 40 zł/MWh,
+      SoC 50% na początku i końcu doby; strategie: doskonała wiedza, prognozy punktowe,
+      56 scenariuszy (empiryczna kopuła / Schaake shuffle z PIT ostatnich dni), CVaR λ;
+      bootstrap blokowy różnic zysku. Wynik (474 dni): LightGBM ≈ 398 tys. zł/MW/rok (78% ideału),
+      +75 tys. vs naiwny, +29 tys. vs LEAR; scenariusze +4,5 tys. vs mediana LightGBM (istotne);
+      CVaR: najgorszy dzień −750 → −450 zł kosztem średniego zysku.
 - [ ] **6. Na żywo** (~1 tydz.) – GitHub Actions: codzienna prognoza + plan baterii + historia wyników (punkt 4)
 - [ ] **7. Raport + dashboard** (~1 tydz.) – Quarto (GitHub Pages) i/lub Streamlit, README z wnioskami
 
