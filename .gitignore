@@ -25,3 +25,6 @@ CLAUDE.md
 .DS_Store
 .vscode/
 .idea/
+
+# Live results (separate `live` branch, checked out as a worktree)
+/live/

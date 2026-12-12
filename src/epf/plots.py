@@ -576,3 +576,44 @@ def cumulative_profit(
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
     _label(ax, y="Thousand PLN")
     return fig
+
+
+# --- stage 6: live -------------------------------------------------------------------------------
+def live_day(f: pd.DataFrame) -> plt.Figure:
+    """Tomorrow: price forecast with intervals (top) and the committed battery schedule."""
+    t = f["ts_utc"].dt.tz_convert("Europe/Warsaw").dt.tz_localize(None)
+    fig, (ax, bx) = plt.subplots(
+        2, 1, figsize=(9, 6), sharex=True, gridspec_kw={"height_ratios": [2, 1], "hspace": 0.35}
+    )
+    for (lo, hi), color, label in [
+        (("q05", "q95"), "#cce3fd", "90% interval"),
+        (("q25", "q75"), "#338ced", "50% interval"),
+    ]:
+        ax.fill_between(t, f[lo], f[hi], color=color, lw=0, step="post", label=label)
+    ax.plot(t, f["forecast"], color=INK, lw=1.6, drawstyle="steps-post", label="Forecast (median)")
+    ax.plot(t, f["naive_d1"], color=ORANGE, lw=1.2, drawstyle="steps-post", label="Yesterday")
+    ax.legend(loc="upper left", ncol=4, frameon=False, fontsize=8.5)
+    _style(ax, f"Forecast for {f.attrs['day']:%A %d %B %Y}", "Day-ahead price, PLN/MWh")
+    net = f["battery_discharge_mw"] - f["battery_charge_mw"]
+    bx.bar(t, net, width=1 / 96, align="edge", color=np.where(net >= 0, BLUE, ORANGE))
+    bx.axhline(0, color=BASE, lw=0.8)
+    _style(bx, "Battery schedule", "MW, positive = selling, negative = buying")
+    bx.xaxis.set_major_locator(mdates.HourLocator(byhour=range(0, 24, 3)))
+    bx.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+    return fig
+
+
+def live_track_record(r: pd.DataFrame) -> plt.Figure:
+    """Cumulative live battery profit: model vs naive vs perfect foresight."""
+    fig, ax = plt.subplots(figsize=(9, 4.2))
+    for col, color, label in [
+        ("profit_perfect", BASE, "Perfect foresight"),
+        ("profit_battery", BLUE, "Model (scenarios)"),
+        ("profit_naive_battery", ORANGE, "Naive (D-1)"),
+    ]:
+        ax.plot(r["day"], r[col].cumsum() / 1000, color=color, lw=2, marker="o", ms=3, label=label)
+    ax.legend(loc="upper left", frameon=False, fontsize=9)
+    _style(ax, "Live track record", "Cumulative profit of a 1 MW / 2 MWh battery, thousand PLN")
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
+    _label(ax, y="Thousand PLN")
+    return fig
