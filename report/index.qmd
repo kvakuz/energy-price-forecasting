@@ -1,0 +1,226 @@
+---
+title: "What is a better electricity price forecast worth?"
+subtitle: "Day-ahead prices in Poland, probabilistic forecasts and a battery that trades on them"
+author: "Kacper Kwak"
+date: last-modified
+---
+
+```{python}
+import json
+from pathlib import Path
+
+import pandas as pd
+from IPython.display import Markdown
+
+T = Path("tables")
+key = json.loads((T / "key_numbers.json").read_text())
+point = pd.read_csv(T / "point_metrics.csv", index_col=0)
+dm = pd.read_csv(T / "dm_pvalues.csv", index_col=0)
+prob = pd.read_csv(T / "prob_metrics.csv", index_col=0)
+bat = pd.read_csv(T / "battery_summary.csv", index_col=0)
+boot = pd.read_csv(T / "battery_bootstrap.csv")
+
+MODELS = {
+    "ensemble": "Ensemble (LEAR + LightGBM)", "lgbm": "LightGBM", "lear": "LEAR",
+    "naive_d1": "Naive (D-1)", "naive_weekly": "Naive (weekly)", "naive_d7": "Naive (D-7)",
+    "lgbm_cqr": "LightGBM + CQR", "lear_conformal": "LEAR + conformal",
+}
+STRATEGIES = {
+    "perfect": "Perfect foresight", "point:naive_d1": "Naive (D-1)", "point:lear": "LEAR",
+    "point:lgbm": "LightGBM", "point:ensemble": "Ensemble", "stoch:lam=0": "Scenarios",
+    "stoch:lam=0.3": "Scenarios, CVaR λ=0.3", "stoch:lam=0.6": "Scenarios, CVaR λ=0.6",
+    "stoch:lam=0.9": "Scenarios, CVaR λ=0.9",
+}
+pln = key["battery_pln_mw_year"]
+gain_naive = (pln["point:lgbm"] - pln["point:naive_d1"]) / 1000
+gain_lear = (pln["point:lgbm"] - pln["point:lear"]) / 1000
+
+
+def num(digits):
+    return lambda v: f"{v:,.{digits}f}".replace(",", "\u2009")
+
+
+def fmt(df, digits=1, formats=None):
+    cols = {c: num(digits) for c in df.select_dtypes("number").columns}
+    cols |= {c: num(d) for c, d in (formats or {}).items()}
+    return df.style.format(cols).set_table_attributes('class="table table-sm table-striped"')
+```
+
+::: {.callout-note appearance="simple"}
+## In one paragraph
+
+A gradient-boosted model with point-in-time weather forecasts predicts Polish day-ahead
+prices **`{python} f"{100 * (1 - key['rmae']['lgbm']):.0f}"`% more accurately** than
+"same time yesterday" (MAE `{python} key['mae']['lgbm']` vs `{python} key['mae']['naive_d1']`
+PLN/MWh over `{python} key['test_days']` days). Driving a 1 MW / 2 MWh battery, that accuracy
+is worth **≈ `{python} f"{gain_naive:.0f}"` thousand PLN per MW per year** over the naive
+forecast and ≈ `{python} f"{gain_lear:.0f}"` thousand over the LEAR benchmark. Calibrated
+prediction intervals turn the forecast into price scenarios, and the same pipeline runs
+live every morning before the market closes.
+:::
+
+## The problem
+
+Poland's day-ahead auction closes at **12:00 on the day before delivery**; since October
+2025 it trades 15-minute products. Solar has created a deep midday price dip and a steep
+evening ramp: the daily spread a battery can capture.
+
+![](figures/duck_curve.png){width=85%}
+
+Prices follow the merit order: the residual load (demand minus wind and solar) explains most
+of their level, so good wind and solar **forecasts** should matter.
+
+![](figures/merit_order.png){width=85%}
+
+## Data without look-ahead
+
+| Source | Used for | From |
+|---|---|---|
+| PSE (Polish TSO) | day-ahead price (target), actual demand / wind / solar | Jun 2024 |
+| Open-Meteo previous runs | weather forecasts **issued two days ahead**, 8 locations | Mar 2024 |
+| Energy-Charts | long price history (EDA) | 2018 |
+
+Every input for delivery day D must have been public before D-1 12:00:
+
+* prices of D-1 are published on D-2 around 13:30, so they are known;
+* PSE actuals are first published about a day after delivery, so they enter with a two-day lag;
+* PSE's own load and renewables forecasts are **not** used: the API only serves their latest,
+  intraday-revised version, which would leak information;
+* weather comes from forecasts issued two days before each hour, not from observations.
+
+A perturbation test scrambles everything published after the gate closure and checks that not
+a single feature of day D changes. The backtest refits every model on the days before D only
+(rolling origin) and the live job applies the same filter.
+
+## Point forecasts
+
+Test period `{python} key['test_start']` – `{python} key['test_end']`,
+`{python} f"{key['periods']:,}"` quarter-hours.
+
+```{python}
+t = point.rename(index=MODELS)[["MAE", "RMSE", "sMAPE %", "rMAE"]]
+fmt(t, 2)
+```
+
+![](figures/model_errors.png){width=85%}
+
+**Diebold–Mariano tests** (daily mean absolute errors, HAC variance) show which differences are
+real: every model beats the naive benchmarks and LightGBM beats LEAR; the ensemble is not
+significantly better than LightGBM alone.
+
+![](figures/dm_test.png){width=60%}
+
+![](figures/monthly_mae.png){width=85%}
+
+Errors scale with price level. In the autumn of 2026 prices rose above anything in the training
+data and the trees, which cannot extrapolate, lost their edge over the linear LEAR.
+
+## Uncertainty
+
+A battery needs the distribution, not only the median. LightGBM is trained for seven quantiles;
+conformalized quantile regression (CQR) then re-calibrates the intervals every day on the
+errors of the last 56 days.
+
+```{python}
+cols = ["pinball", "cover 50%", "cover 80%", "cover 90%", "width 80%", "width 90%"]
+fmt(prob.rename(index=MODELS)[cols], 1)
+```
+
+::: {layout-ncol=2}
+![](figures/coverage.png)
+
+![](figures/shap_groups.png)
+:::
+
+The raw quantiles are overconfident; CQR restores nearly nominal coverage and significantly
+lowers the pinball loss. SHAP values show the model learned the merit order: after recent
+prices, the solar and wind forecasts move the forecast the most.
+
+![](figures/fan_chart.png){width=90%}
+
+## What the forecast is worth
+
+Every strategy commits a 15-minute schedule for the same battery
+(`{python} key['battery']`) at the gate closure, found by a linear programme (HiGHS), and is
+paid the actual prices. Test period: `{python} key['battery_days']` days.
+
+```{python}
+b = bat.rename(index=STRATEGIES)[
+    ["PLN / MW / year", "% of perfect", "worst day PLN", "loss days", "cycles / day"]
+]
+fmt(b, 1, {"PLN / MW / year": 0, "worst day PLN": 0, "loss days": 0})
+```
+
+![](figures/battery_value.png){width=85%}
+
+Daily profits are autocorrelated, so the confidence intervals come from a moving-block
+bootstrap (7-day blocks) of the daily differences, in thousand PLN per MW per year:
+
+```{python}
+bt = boot.assign(A=boot["A"].map(STRATEGIES), B=boot["B"].map(STRATEGIES))
+k = ["A - B", "CI 2.5%", "CI 97.5%"]
+bt[k] = bt[k] / 1000
+bt = bt.rename(columns={"A - B": "A − B, k PLN", "CI 2.5%": "95% CI low", "CI 97.5%": "95% CI high"})
+fmt(bt.set_index(["A", "B"]), 1, {"P(A <= B)": 3})
+```
+
+The scenario strategy builds 56 joint price paths from the calibrated quantiles with an
+empirical copula of past forecast errors (Schaake shuffle). Risk-neutral, it adds a small but
+significant gain over the median forecast; a CVaR term trades average profit for a better
+worst day.
+
+::: {layout-ncol=2}
+![](figures/cumulative_profit.png)
+
+![](figures/risk_return.png)
+:::
+
+## Live
+
+```{python}
+live = Path("live")
+rec = live / "track_record.csv"
+if rec.exists():
+    r = pd.read_csv(rec)
+    n = len(r)
+    if n:
+        share = 100 * r["profit_battery"].sum() / r["profit_perfect"].sum()
+        out = (
+            f"**{n} scored day{'s' * (n != 1)}** since {r['day'].min()}: MAE "
+            f"{r['mae_model'].mean():.0f} vs {r['mae_naive'].mean():.0f} PLN/MWh (naive), "
+            f"battery profit {r['profit_battery'].sum():,.0f} PLN vs "
+            f"{r['profit_naive_battery'].sum():,.0f} PLN (naive), "
+            f"{share:.0f}% of perfect foresight.\n\n![](live/track_record.png)"
+        )
+    else:
+        out = "The first live forecasts are waiting for their prices to be published."
+else:
+    out = "Live results are on the `live` branch."
+if (live / "tomorrow.png").exists():
+    out += "\n\nLatest forecast:\n\n![](live/tomorrow.png)"
+Markdown(out)
+```
+
+Every morning a GitHub Actions job downloads the latest data, forecasts the next day, commits a
+battery schedule before the gate closure and scores earlier days. The
+[`live` branch](https://github.com/kvakuz/energy-price-forecasting/tree/live) has one commit
+per day, so the track record cannot be edited after the fact.
+
+## Limitations
+
+* **Price taker.** A large battery would move the prices it trades on.
+* **Day-ahead only.** Intraday and balancing markets could add value (and risk).
+* **Simple degradation.** A fixed cost per MWh, no calendar ageing or cycle limits.
+* **Short history.** PSE 15-minute data start in mid-2024; one autumn with record prices
+  weighs heavily on the results.
+
+## Reproduce
+
+```bash
+uv sync
+uv run epf download    # data
+uv run epf backtest    # forecasts (~30 min)
+uv run epf battery     # battery backtest
+uv run epf report      # tables for this page
+quarto render report
+```

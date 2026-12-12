@@ -44,6 +44,8 @@ def main(argv: list[str] | None = None) -> None:
     lv.add_argument("--jobs", type=int, default=1, help="parallel processes")
     lv.add_argument("--download", action="store_true", help="update PSE and weather data first")
 
+    sub.add_parser("report", help="export result tables for the Quarto report (report/tables)")
+
     args = parser.parse_args(argv)
     if args.command == "download":
         download(args.sources, args.start, args.end, force=args.force)
@@ -73,6 +75,11 @@ def main(argv: list[str] | None = None) -> None:
         if args.out:
             kw["root"] = Path(args.out)
         live.run(pd.Timestamp(args.day) if args.day else None, **kw)
+    elif args.command == "report":
+        from epf import report
+
+        for path in report.export().values():
+            print(path)
     elif args.command == "battery":
         from epf.battery import backtest as bb
 

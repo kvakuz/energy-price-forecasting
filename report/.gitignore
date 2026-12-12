@@ -1,0 +1,5 @@
+/.quarto/
+/_site/
+/live/
+
+**/*.quarto_ipynb

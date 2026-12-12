@@ -1,0 +1,35 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+    - index.qmd
+  resources:
+    - figures/*.png
+    - live/*.png
+
+website:
+  title: "Polish day-ahead power: forecasts & battery"
+  site-url: https://kvakuz.github.io/energy-price-forecasting/
+  repo-url: https://github.com/kvakuz/energy-price-forecasting
+  repo-actions: [source, issue]
+  navbar:
+    right:
+      - text: Live track record
+        href: https://github.com/kvakuz/energy-price-forecasting/tree/live
+      - icon: github
+        href: https://github.com/kvakuz/energy-price-forecasting
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 2
+    fig-align: center
+    page-layout: article
+    code-fold: true
+    code-summary: "Code"
+    smooth-scroll: true
+
+execute:
+  echo: false
+  warning: false
