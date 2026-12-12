@@ -1,0 +1,51 @@
+{
+  "test_start": "2025-07-01",
+  "test_end": "2026-12-12",
+  "test_days": 530,
+  "periods": 50884,
+  "mae": {
+    "ensemble": 107.2,
+    "lgbm": 108.6,
+    "lear": 117.5,
+    "naive_d1": 160.3,
+    "naive_weekly": 161.1,
+    "naive_d7": 185.2
+  },
+  "rmae": {
+    "ensemble": 0.669,
+    "lgbm": 0.677,
+    "lear": 0.733,
+    "naive_d1": 1.0,
+    "naive_weekly": 1.005,
+    "naive_d7": 1.155
+  },
+  "coverage_90": {
+    "lgbm_cqr": 87.8,
+    "lgbm": 74.8,
+    "lear_conformal": 85.7
+  },
+  "battery_days": 474,
+  "battery": "1 MW / 2 MWh, 88% round trip, 40 PLN/MWh wear",
+  "battery_pln_mw_year": {
+    "perfect": 513567,
+    "stoch:lam=0": 403010,
+    "point:ensemble": 400911,
+    "stoch:lam=0.3": 398855,
+    "point:lgbm": 398484,
+    "stoch:lam=0.6": 384934,
+    "point:lear": 369545,
+    "stoch:lam=0.9": 356169,
+    "point:naive_d1": 323708
+  },
+  "battery_pct_perfect": {
+    "perfect": 100.0,
+    "stoch:lam=0": 78.5,
+    "point:ensemble": 78.1,
+    "stoch:lam=0.3": 77.7,
+    "point:lgbm": 77.6,
+    "stoch:lam=0.6": 75.0,
+    "point:lear": 72.0,
+    "stoch:lam=0.9": 69.4,
+    "point:naive_d1": 63.0
+  }
+}

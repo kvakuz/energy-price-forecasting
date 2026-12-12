@@ -1,0 +1,7 @@
+model,ensemble,lgbm,lear,naive_d1,naive_weekly,naive_d7
+ensemble,,0.0962,0.0,0.0,0.0,0.0
+lgbm,0.9038,,0.0,0.0,0.0,0.0
+lear,1.0,1.0,,0.0,0.0,0.0
+naive_d1,1.0,1.0,1.0,,0.4168,0.0
+naive_weekly,1.0,1.0,1.0,0.5832,,0.0
+naive_d7,1.0,1.0,1.0,1.0,1.0,

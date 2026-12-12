@@ -1,0 +1,55 @@
+name: Report
+
+# Renders report/ (Quarto) to GitHub Pages: on changes to main, and after every live run so
+# that the page shows the latest live track record.
+on:
+  push:
+    branches: [main]
+    paths: ["report/**", ".github/workflows/report.yml"]
+  workflow_run:
+    workflows: ["Live forecast"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: uv sync --locked
+      - uses: quarto-dev/quarto-actions/setup@v2
+      - name: Get the live track record
+        run: |
+          if git fetch --depth=1 origin live; then
+            git worktree add --detach report/live FETCH_HEAD
+          fi
+      - name: Render
+        env:
+          QUARTO_PYTHON: ${{ github.workspace }}/.venv/bin/python
+        run: quarto render report
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: report/_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

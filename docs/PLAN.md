@@ -1,6 +1,6 @@
 # Plan projektu
 
-Status (2026-12-12): **etapy 0–6 gotowe** (szkielet, narzędzia, pipeline danych, EDA, benchmarki, ML + niepewność, bateria, live).
+Status (2026-12-12): **wszystkie etapy 0–7 gotowe**; projekt działa na żywo (gałąź `live`), raport na GitHub Pages.
 Klucz ENTSO-E **nie jest wymagany** – PSE + Energy-Charts + Open-Meteo. ENTSO-E = opcjonalne rozszerzenie.
 
 ## Kluczowa zasada
@@ -80,7 +80,9 @@ Warsztat przeniesiony z projektu piłkarskiego: testy Diebolda-Mariano, bootstra
       (cache w Actions), filtr `as_of` (to samo co w backteście), LightGBM + CQR na ostatnich 84 dniach,
       scenariusze → plan baterii; ocena wcześniejszych prognoz → `track_record.csv`, raport README
       na gałęzi `live` (commit dziennie = audyt). Replay przeszłych dni: `epf live --day ...`.
-- [ ] **7. Raport + dashboard** (~1 tydz.) – Quarto (GitHub Pages) i/lub Streamlit, README z wnioskami
+- [x] **7. Raport** – Quarto (`report/index.qmd`) na GitHub Pages, budowany z małych tabel
+      `report/tables/` (`epf report`), odświeżany po każdym przebiegu live; README z kluczowymi
+      wynikami. Streamlit pominięty: raport statyczny + gałąź `live` wystarczają.
 
 ## Rozszerzenia
 Inne kraje (DE, CZ, SK), intraday, bateria na rynku bilansującym (PSE `crb-rozl`), N-HiTS,
