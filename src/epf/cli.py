@@ -34,6 +34,8 @@ def main(argv: list[str] | None = None) -> None:
 
     sub.add_parser("evaluate", help="error metrics and Diebold-Mariano tests of the backtest")
 
+    sub.add_parser("battery", help="battery arbitrage backtest on the stored forecasts (PLN)")
+
     args = parser.parse_args(argv)
     if args.command == "download":
         download(args.sources, args.start, args.end, force=args.force)
@@ -52,6 +54,20 @@ def main(argv: list[str] | None = None) -> None:
         if args.end:
             kw["end"] = pd.Timestamp(args.end)
         runner.run_all(**kw)
+    elif args.command == "battery":
+        from epf.battery import backtest as bb
+
+        r = bb.run()
+        s = bb.summary(r)
+        print(f"{s.attrs['n_days']} days, battery 1 MW / 2 MWh")
+        print(s.round(1).to_string())
+        pairs = [
+            ("point:lgbm", "point:naive_d1"),
+            ("point:lgbm", "point:lear"),
+            ("stoch:lam=0", "point:lgbm"),
+        ]
+        print("\nProfit differences, PLN per MW per year (moving-block bootstrap):")
+        print(bb.compare(r, pairs).round(3).to_string(index=False))
     elif args.command == "evaluate":
         from epf.backtest import metrics, runner
         from epf.backtest import probabilistic as pr

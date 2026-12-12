@@ -83,6 +83,29 @@ SHAP values show what the model learned: after recent prices, the **solar and wi
 are the main drivers (the merit-order effect from the EDA). Details:
 `notebooks/02_benchmarks.ipynb`, `notebooks/03_ml_uncertainty.ipynb`.
 
+## What is a forecast worth? Battery arbitrage
+
+Every forecast drives the same battery (1 MW / 2 MWh, 88% round-trip efficiency, wear cost
+40 PLN/MWh). At the gate closure it commits a 15-minute charge/discharge schedule for the
+next day, found by a linear programme, and is paid the actual day-ahead prices.
+Test period: 26 Aug 2025 – 12 Dec 2026 (474 days).
+
+<img src="report/figures/battery_value.png" width="720" alt="Annual battery profit per forecasting strategy">
+
+* **A better forecast is worth real money.** LightGBM earns **≈ 75 thousand PLN per MW per
+  year more** than the naive forecast and ≈ 29 thousand more than LEAR (moving-block bootstrap,
+  95% intervals well above zero), capturing 78% of the perfect-foresight profit.
+* **Uncertainty pays a little.** Planning on 56 joint price scenarios from the calibrated
+  quantiles (empirical copula of past forecast errors) adds ≈ 4.5 thousand PLN/MW/year over the
+  LightGBM median (95% interval above zero).
+* **Risk has a price.** A CVaR-weighted objective cuts the worst day from −750 to −450 PLN at
+  the cost of average profit, an explicit trade-off for the battery owner.
+
+<img src="report/figures/risk_return.png" width="560" alt="Profit vs worst day for risk-averse strategies">
+
+Limitations: price taker, day-ahead market only, simplified degradation. Details:
+`notebooks/04_battery.ipynb`.
+
 ## Project structure
 
 ```
@@ -112,10 +135,12 @@ uv run epf check      # data quality report (gaps, duplicates, nulls)
 uv run pytest         # tests (add -m "not network" to skip live API calls)
 uv run epf backtest   # rolling-origin backtest of all models (≈ 30 min)
 uv run epf evaluate   # error metrics, Diebold-Mariano tests, interval coverage
+uv run epf battery    # battery arbitrage backtest on the stored forecasts (≈ 30 s)
 uv run python -m epf.figures        # regenerate README figures
 uv run python notebooks/build_eda.py        # rebuild and execute the EDA notebook
 uv run python notebooks/build_backtest.py   # rebuild and execute the benchmarks notebook
 uv run python notebooks/build_ml.py         # rebuild and execute the ML / uncertainty notebook
+uv run python notebooks/build_battery.py    # rebuild and execute the battery notebook
 ```
 
 Data is stored as monthly Parquet files and can be queried with DuckDB:
