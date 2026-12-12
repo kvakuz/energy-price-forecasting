@@ -1,6 +1,6 @@
 # Plan projektu
 
-Status (2026-12-11): **etapy 0, 0b, 1 i 2 gotowe** (szkielet, narzędzia, pipeline danych, EDA).
+Status (2026-12-12): **etapy 0, 0b, 1, 2 i 3 gotowe** (szkielet, narzędzia, pipeline danych, EDA, benchmarki).
 Klucz ENTSO-E **nie jest wymagany** – PSE + Energy-Charts + Open-Meteo. ENTSO-E = opcjonalne rozszerzenie.
 
 ## Kluczowa zasada
@@ -50,7 +50,7 @@ główny „uczciwy” backtest na okresie 06.2024+ (cena PSE + prognozy pogody 
 Warsztat przeniesiony z projektu piłkarskiego: testy Diebolda-Mariano, bootstrap blokowy, raport w Quarto.
 
 ## Etapy (każdy = osobna gałąź + Pull Request)
-- [x] **0. Szkielet** – uv, struktura, README, .gitignore, CLAUDE.md
+- [x] **0. Szkielet** – uv, struktura, README, .gitignore, lokalne notatki
 - [x] **0b. Narzędzia** – ruff, pytest, GitHub Actions; repozytorium na GitHubie
 - [x] **1. Pipeline danych** (~1 tydz.) – Energy-Charts 2016+, PSE 06.2024+, Open-Meteo; czas w UTC,
       DST, braki, 60→15 min, Parquet + DuckDB, testy jakości, `publication_ts` zachowane
@@ -58,8 +58,12 @@ Warsztat przeniesiony z projektu piłkarskiego: testy Diebolda-Mariano, bootstra
       krzywa kaczki (luka południe–wieczór ~650–870 zł/MWh), cena ~ obciążenie rezydualne (ρ=0,75,
       nieliniowo → modele drzewiaste), prognozy pogody point-in-time: r=0,82 wiatr, 0,92 PV;
       ujemne ceny 0 → ~300 h/rok; benchmark „ta sama godzina wczoraj”: MAE 143 zł/MWh
-- [ ] **3. Baseline + backtest** (~1 tydz.) – modele naiwne, rolling-origin, MAE/RMSE/sMAPE, LEAR (`epftoolbox`),
-      test Diebolda-Mariano; test braku wycieku danych (punkt 1)
+- [x] **3. Baseline + backtest** – cechy point-in-time + test perturbacyjny braku wycieku,
+      rolling-origin (`epf backtest`), MAE/RMSE/sMAPE/rMAE, test DM (dzienne straty, HAC),
+      modele naiwne + LEAR (własna implementacja, LassoLarsIC/AIC, okno 364 dni).
+      Wynik (01.07.2025–12.12.2026, 530 dni): LEAR MAE 118 vs naiwny D-1 160 zł/MWh (rMAE 0,73,
+      DM p<0,001); naiwny tygodniowy ≈ D-1. Dane PSE o rzeczywistym zapotrzebowaniu/OZE
+      publikowane ~1 dzień po dobie → w cechach z opóźnieniem 2 dni.
 - [ ] **4. ML + niepewność** (~1–2 tyg.) – LightGBM, kwantyle, conformal prediction, pinball/CRPS, SHAP
 - [ ] **5. Bateria** (~1–2 tyg.) – LP (`pulp`/`cvxpy`): SoC, moc, sprawność, koszt cyklu;
       strategie: perfect foresight / deterministyczna / **stochastyczna (scenariusze)** / baseline / reguła;

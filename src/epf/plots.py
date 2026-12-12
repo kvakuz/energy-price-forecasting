@@ -274,3 +274,141 @@ def spread(monthly: pd.DataFrame) -> plt.Figure:
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
     _label(ax, y="PLN/MWh")
     return fig
+
+
+# --- stage 3: benchmark backtest -------------------------------------------------------
+MODEL_LABELS = {
+    "lear": "LEAR",
+    "naive_weekly": "Naive (weekly)",
+    "naive_d1": "Naive (D-1)",
+    "naive_d7": "Naive (D-7)",
+}
+
+
+def model_errors(summary: pd.DataFrame) -> plt.Figure:
+    """MAE per model (horizontal bars, best on top) with rMAE vs the D-1 naive."""
+    s = summary.sort_values("MAE", ascending=False)
+    fig, ax = plt.subplots(figsize=(8, 0.6 * len(s) + 1.6))
+    labels = [MODEL_LABELS.get(m, m) for m in s.index]
+    ax.barh(labels, s["MAE"], color=BLUE, height=0.55)
+    for y, (mae_v, r) in enumerate(zip(s["MAE"], s["rMAE"], strict=True)):
+        ax.text(
+            mae_v + s["MAE"].max() * 0.01,
+            y,
+            f"{mae_v:.0f} PLN/MWh  ·  rMAE {r:.2f}",
+            va="center",
+            fontsize=9,
+            color=INK,
+        )
+    ax.set_xlim(0, s["MAE"].max() * 1.45)
+    n_days = summary.attrs.get("n_days", "")
+    _style(
+        ax,
+        "Benchmark models: mean absolute error",
+        f"Rolling-origin backtest, {n_days} delivery days, 15-min periods. "
+        "rMAE = MAE / MAE of Naive (D-1)",
+        grid="x",
+    )
+    _label(ax, x="MAE, PLN/MWh")
+    return fig
+
+
+def dm_heatmap(pvalues: pd.DataFrame) -> plt.Figure:
+    """Diebold-Mariano p-values: cell (row, column) tests 'row is more accurate than column'."""
+    order = list(pvalues.index)
+    labels = [MODEL_LABELS.get(m, m) for m in order]
+    p = pvalues.loc[order, order].to_numpy()
+    fig, ax = plt.subplots(figsize=(6.4, 5.2))
+    shown = np.where(np.isnan(p), np.nan, np.clip(p, 0, 0.1))
+    cmap = LinearSegmentedColormap.from_list("dm", ["#0e3d7e", "#338ced", "#cce3fd", "#ffffff"])
+    cmap.set_bad("#f2f2f2")
+    ax.imshow(shown, cmap=cmap, vmin=0, vmax=0.1)
+    for i in range(len(order)):
+        for j in range(len(order)):
+            if i == j:
+                continue
+            v = p[i, j]
+            txt = "<0.001" if v < 0.001 else f"{v:.3f}"
+            ax.text(
+                j, i, txt, ha="center", va="center", fontsize=9, color="white" if v < 0.03 else INK
+            )
+    ax.set_xticks(range(len(order)), labels, rotation=30, ha="right")
+    ax.set_yticks(range(len(order)), labels)
+    ax.tick_params(colors=INK_2, labelsize=9, length=0)
+    for side in ax.spines.values():
+        side.set_visible(False)
+    _style(
+        ax,
+        "Which differences are real? (Diebold–Mariano)",
+        "p-value that the ROW model is more accurate than the COLUMN model;\n"
+        "dark = significant, daily mean absolute errors, HAC variance",
+        grid=None,
+    )
+    ax.set_title(
+        ax.get_title(loc="left"), loc="left", fontsize=13, color=INK, fontweight="bold", pad=40
+    )
+    for side in ax.spines.values():
+        side.set_visible(False)
+    return fig
+
+
+def monthly_mae(
+    results: pd.DataFrame, models: tuple[str, ...] = ("naive_d1", "lear")
+) -> plt.Figure:
+    """Monthly MAE of selected models: does the advantage hold over time?"""
+    r = results[results["model"].isin(models)].copy()
+    r["ae"] = (r["y"] - r["yhat"]).abs()
+    m = r.groupby([r["day"].dt.to_period("M"), "model"])["ae"].mean().unstack()
+    m.index = m.index.to_timestamp()
+    fig, ax = plt.subplots(figsize=(9, 4.4))
+    for model, color in zip(models, SERIES, strict=False):
+        ax.plot(
+            m.index,
+            m[model],
+            color=color,
+            lw=2,
+            marker="o",
+            ms=4,
+            label=MODEL_LABELS.get(model, model),
+        )
+        ax.text(
+            m.index[-1] + pd.Timedelta(days=12),
+            m[model].iloc[-1],
+            MODEL_LABELS.get(model, model),
+            color=INK,
+            fontsize=9,
+            va="center",
+        )
+    ax.legend(loc="upper left", frameon=False, fontsize=9)
+    ax.set_ylim(0, None)
+    last = r["day"].max()
+    note = "" if last.is_month_end else f" (last month to {last:%d %b})"
+    _style(ax, "Error over time", f"Monthly mean absolute error, PLN/MWh{note}")
+    ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=(1, 4, 7, 10)))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+    _label(ax, y="MAE, PLN/MWh")
+    return fig
+
+
+def example_week(
+    results: pd.DataFrame, start: pd.Timestamp, models=("lear", "naive_d1")
+) -> plt.Figure:
+    """Actual price vs. forecasts for one week (local time)."""
+    end = start + pd.Timedelta(days=7)
+    r = results[(results["day"] >= start) & (results["day"] < end)]
+    t = lambda s: s.dt.tz_convert("Europe/Warsaw").dt.tz_localize(None)  # noqa: E731
+    actual = r.drop_duplicates("ts_utc").sort_values("ts_utc")
+    fig, ax = plt.subplots(figsize=(10, 4.4))
+    ax.plot(t(actual["ts_utc"]), actual["y"], color=INK, lw=1.6, label="Actual")
+    for model, color in zip(models, SERIES, strict=False):
+        m = r[r["model"] == model].sort_values("ts_utc")
+        ax.plot(
+            t(m["ts_utc"]), m["yhat"], color=color, lw=1.6, label=MODEL_LABELS.get(model, model)
+        )
+    ax.axhline(0, color=BASE, lw=0.8)
+    ax.legend(loc="upper left", ncol=3, frameon=False, fontsize=9)
+    _style(ax, "One week of forecasts", f"Week from {start:%d %b %Y}, 15-min periods, PLN/MWh")
+    ax.xaxis.set_major_locator(mdates.DayLocator())
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%a %d"))
+    _label(ax, y="PLN/MWh")
+    return fig

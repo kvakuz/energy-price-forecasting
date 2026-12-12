@@ -40,6 +40,30 @@ information sets costs little accuracy.
 and the median daily spread rose to 865 PLN/MWh in 2026. The benchmark to beat is
 "same hour yesterday": MAE 143 PLN/MWh.
 
+## Benchmarks: an honest backtest
+
+Every model is evaluated in a **rolling-origin backtest**: for each delivery day it is refitted
+only on the days before it and fed only **point-in-time features**, i.e. information that was
+public before the day-ahead gate closure (D-1 12:00). A perturbation test scrambles everything
+published after the gate closure and checks that no feature of day D changes
+(`tests/test_features.py`).
+
+Test period: 1 Jul 2025 – 12 Dec 2026, 530 days, 50 884 quarter-hours.
+
+<img src="report/figures/model_errors.png" width="720" alt="Mean absolute error of the benchmark models">
+
+**LEAR** (LASSO regression per hour on lagged prices and point-in-time wind, solar and
+temperature forecasts, Lago et al. 2021) cuts the error of the naive "same time yesterday"
+forecast by **27%** (MAE 118 vs 160 PLN/MWh). The Diebold–Mariano test confirms the gain is
+not luck (p < 0.001 against every naive model). Unlike in many other markets, the "weekly"
+naive model is not better than yesterday's price in Poland (p = 0.42).
+
+<img src="report/figures/monthly_mae.png" width="720" alt="Monthly MAE of LEAR and the naive model">
+
+Errors grow with the price level and volatility: the autumn of 2026 is much harder than 2025.
+LEAR is the bar for the machine-learning and probabilistic models of the next stage
+(details: `notebooks/02_benchmarks.ipynb`).
+
 ## Project structure
 
 ```
@@ -67,8 +91,11 @@ uv sync
 uv run epf download   # download / update all data into data/raw (≈ 25 min the first time)
 uv run epf check      # data quality report (gaps, duplicates, nulls)
 uv run pytest         # tests (add -m "not network" to skip live API calls)
+uv run epf backtest   # rolling-origin backtest of the benchmark models (≈ 15 min)
+uv run epf evaluate   # error metrics and Diebold-Mariano tests
 uv run python -m epf.figures        # regenerate README figures
-uv run python notebooks/build_eda.py   # rebuild and execute the EDA notebook
+uv run python notebooks/build_eda.py        # rebuild and execute the EDA notebook
+uv run python notebooks/build_backtest.py   # rebuild and execute the benchmarks notebook
 ```
 
 Data is stored as monthly Parquet files and can be queried with DuckDB:

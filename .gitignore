@@ -12,7 +12,7 @@ wheels/
 # Secrets
 .env
 
-# Local-only notes for Claude Code
+# Local-only notes
 CLAUDE.md
 
 # Data (downloaded / generated, too large for git) – top-level only, not src/epf/data
