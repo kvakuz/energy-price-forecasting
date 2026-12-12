@@ -37,9 +37,7 @@ the pattern of where the actual prices fell inside the forecast distribution on 
 last 56 days (Schaake shuffle). Note that with a linear profit the risk-neutral stochastic
 programme equals the deterministic one on the *mean* scenario: the gain comes from using
 the mean of a skewed distribution instead of its median."""),
-    code("""import pandas as pd
-
-from epf import plots
+    code("""from epf import plots
 from epf.battery import backtest as bb
 
 r = bb.load()
