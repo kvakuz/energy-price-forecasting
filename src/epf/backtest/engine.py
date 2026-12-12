@@ -33,41 +33,59 @@ def run(
     refit_every: int = 1,
     n_jobs: int = 1,
     log: Callable[[str], None] | None = None,
+    anchor: pd.Timestamp | None = None,
 ) -> pd.DataFrame:
-    """Return one row per test period: ts_utc, day, y, yhat, model.
+    """Return one row per test period: ts_utc, day, y, yhat, model (+ quantile columns).
+
+    The model is refitted every ``refit_every`` days, counted from ``anchor`` (default: the
+    first test day), on the data before the refit day; between refits it reuses that fit.
+    ``predict`` may return an array (point forecast) or a DataFrame with a ``yhat`` column
+    and extra columns such as quantiles, which are kept.
 
     With ``n_jobs > 1`` the test days are split into contiguous chunks run in parallel
-    processes. Each day is still fitted only on its own past, so results are identical.
+    processes. The refit schedule depends only on ``anchor``, so results are identical.
     """
     days = pd.DatetimeIndex(sorted(set(test_days)))
+    if len(days) == 0:
+        return pd.DataFrame(columns=["ts_utc", "day", "y", "yhat", "model"])
+    anchor = days[0] if anchor is None else anchor
     if n_jobs > 1 and len(days) > n_jobs:
         from joblib import Parallel, delayed
 
         # Many small contiguous chunks: balanced load and visible progress (verbose).
         chunks = [c for c in np.array_split(days, n_jobs * 6) if len(c)]
         parts = Parallel(n_jobs=n_jobs, verbose=5 if log else 0)(
-            delayed(run)(model, data, c, window_days=window_days, refit_every=refit_every)
+            delayed(run)(
+                model, data, c, window_days=window_days, refit_every=refit_every, anchor=anchor
+            )
             for c in chunks
         )
         return pd.concat(parts, ignore_index=True)
     by_day = dict(tuple(data.groupby("day")))
     out = []
+    fitted_on = None
     for i, d in enumerate(days):
         if d not in by_day:
             continue
-        if i % refit_every == 0:
-            train = data[data["day"] < d]
+        refit_day = d - pd.Timedelta(days=(d - anchor).days % refit_every)
+        if refit_day != fitted_on:
+            train = data[data["day"] < refit_day]
             if window_days is not None:
-                train = train[train["day"] >= d - pd.Timedelta(days=window_days)]
+                train = train[train["day"] >= refit_day - pd.Timedelta(days=window_days)]
             model.fit(train)
+            fitted_on = refit_day
         x = by_day[d]
         # The model only sees the feature columns of day D, never its target.
-        yhat = np.asarray(model.predict(x.drop(columns=TARGET)), dtype=float)
-        out.append(
-            pd.DataFrame(
-                {"ts_utc": x["ts_utc"], "day": d, "y": x[TARGET], "yhat": yhat, "model": model.name}
-            )
+        pred = model.predict(x.drop(columns=TARGET))
+        frame = pd.DataFrame(
+            {"ts_utc": x["ts_utc"].to_numpy(), "day": d, "y": x[TARGET].to_numpy()}
         )
+        if isinstance(pred, pd.DataFrame):
+            frame = pd.concat([frame, pred.reset_index(drop=True).astype(float)], axis=1)
+        else:
+            frame["yhat"] = np.asarray(pred, dtype=float)
+        frame["model"] = model.name
+        out.append(frame)
         if log and (i + 1) % 50 == 0:
             log(f"{model.name}: {i + 1}/{len(days)} days")
     if not out:
