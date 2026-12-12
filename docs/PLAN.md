@@ -1,6 +1,6 @@
 # Plan projektu
 
-Status (2026-12-12): **etapy 0–5 gotowe** (szkielet, narzędzia, pipeline danych, EDA, benchmarki, ML + niepewność, bateria).
+Status (2026-12-12): **etapy 0–6 gotowe** (szkielet, narzędzia, pipeline danych, EDA, benchmarki, ML + niepewność, bateria, live).
 Klucz ENTSO-E **nie jest wymagany** – PSE + Energy-Charts + Open-Meteo. ENTSO-E = opcjonalne rozszerzenie.
 
 ## Kluczowa zasada
@@ -76,7 +76,10 @@ Warsztat przeniesiony z projektu piłkarskiego: testy Diebolda-Mariano, bootstra
       bootstrap blokowy różnic zysku. Wynik (474 dni): LightGBM ≈ 398 tys. zł/MW/rok (78% ideału),
       +75 tys. vs naiwny, +29 tys. vs LEAR; scenariusze +4,5 tys. vs mediana LightGBM (istotne);
       CVaR: najgorszy dzień −750 → −450 zł kosztem średniego zysku.
-- [ ] **6. Na żywo** (~1 tydz.) – GitHub Actions: codzienna prognoza + plan baterii + historia wyników (punkt 4)
+- [x] **6. Na żywo** – `epf live` + `.github/workflows/live.yml` (codziennie 07:15 UTC): pobranie danych
+      (cache w Actions), filtr `as_of` (to samo co w backteście), LightGBM + CQR na ostatnich 84 dniach,
+      scenariusze → plan baterii; ocena wcześniejszych prognoz → `track_record.csv`, raport README
+      na gałęzi `live` (commit dziennie = audyt). Replay przeszłych dni: `epf live --day ...`.
 - [ ] **7. Raport + dashboard** (~1 tydz.) – Quarto (GitHub Pages) i/lub Streamlit, README z wnioskami
 
 ## Rozszerzenia

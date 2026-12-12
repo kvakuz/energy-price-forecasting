@@ -1,0 +1,66 @@
+name: Live forecast
+
+# Every morning before the day-ahead gate closure (12:00 Warsaw time): forecast tomorrow's
+# prices, commit a battery schedule and score earlier forecasts. Results live on the
+# `live` branch (one commit per day = an audit trail that cannot be edited quietly).
+on:
+  schedule:
+    - cron: "15 7 * * *"  # 07:15 UTC = 08:15 CET / 09:15 CEST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Restore raw data
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+
+      - name: Check out the live branch
+        run: |
+          if git fetch --depth=1 origin live:live; then
+            git worktree add live live
+          else
+            git worktree add --orphan -b live live
+          fi
+
+      - name: Forecast, schedule and score
+        run: uv run epf live --download --jobs 4
+
+      - name: Save raw data
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+
+      - name: Publish results
+        working-directory: live
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "Live forecast $(date -u +%Y-%m-%d)"
+            git push origin live
+          fi

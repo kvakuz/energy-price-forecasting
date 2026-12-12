@@ -52,8 +52,15 @@ def run(
     if n_jobs > 1 and len(days) > n_jobs:
         from joblib import Parallel, delayed
 
-        # Many small contiguous chunks: balanced load and visible progress (verbose).
-        chunks = [c for c in np.array_split(days, n_jobs * 6) if len(c)]
+        # Contiguous chunks that never split a refit group (days sharing one fit), so every
+        # fit happens exactly once; many chunks for balanced load and visible progress.
+        refit_days = days - pd.to_timedelta((days - anchor).days % refit_every, unit="D")
+        groups = [days[refit_days == r] for r in pd.unique(refit_days)]
+        chunks = [
+            pd.DatetimeIndex(np.concatenate(g))
+            for g in np.array_split(np.array(groups, dtype=object), min(len(groups), n_jobs * 6))
+            if len(g)
+        ]
         parts = Parallel(n_jobs=n_jobs, verbose=5 if log else 0)(
             delayed(run)(
                 model, data, c, window_days=window_days, refit_every=refit_every, anchor=anchor

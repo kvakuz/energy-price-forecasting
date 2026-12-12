@@ -36,6 +36,14 @@ def main(argv: list[str] | None = None) -> None:
 
     sub.add_parser("battery", help="battery arbitrage backtest on the stored forecasts (PLN)")
 
+    lv = sub.add_parser(
+        "live", help="forecast tomorrow, commit a battery schedule, score past days"
+    )
+    lv.add_argument("--day", type=date.fromisoformat, help="delivery day (default: tomorrow)")
+    lv.add_argument("--out", help="output directory (default: live/)")
+    lv.add_argument("--jobs", type=int, default=1, help="parallel processes")
+    lv.add_argument("--download", action="store_true", help="update PSE and weather data first")
+
     args = parser.parse_args(argv)
     if args.command == "download":
         download(args.sources, args.start, args.end, force=args.force)
@@ -54,6 +62,17 @@ def main(argv: list[str] | None = None) -> None:
         if args.end:
             kw["end"] = pd.Timestamp(args.end)
         runner.run_all(**kw)
+    elif args.command == "live":
+        from pathlib import Path
+
+        from epf import live
+
+        if args.download:
+            download(["pse_price", "pse_actuals", "weather_forecast"])
+        kw = {"n_jobs": args.jobs}
+        if args.out:
+            kw["root"] = Path(args.out)
+        live.run(pd.Timestamp(args.day) if args.day else None, **kw)
     elif args.command == "battery":
         from epf.battery import backtest as bb
 

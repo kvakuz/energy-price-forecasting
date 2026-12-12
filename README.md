@@ -106,6 +106,20 @@ Test period: 26 Aug 2025 – 12 Dec 2026 (474 days).
 Limitations: price taker, day-ahead market only, simplified degradation. Details:
 `notebooks/04_battery.ipynb`.
 
+## Live paper trading
+
+Backtests can be fooled, so the whole pipeline also runs **live**. Every morning before the
+gate closure a GitHub Actions job (`.github/workflows/live.yml`) downloads the latest data,
+forecasts tomorrow's 15-minute prices with calibrated LightGBM quantiles and commits a battery
+schedule; once the prices are published, it scores the forecast and the schedule against the
+naive benchmark and perfect foresight.
+
+Results, the latest forecast and the running track record are on the
+[`live` branch](https://github.com/kvakuz/energy-price-forecasting/tree/live): one commit per
+day, so the history cannot be edited quietly. Inputs pass through the same point-in-time filter
+as the backtest, so `uv run epf live --day 2026-12-06 --out /tmp/replay` replays any past day
+exactly as it would have run.
+
 ## Project structure
 
 ```
@@ -136,6 +150,7 @@ uv run pytest         # tests (add -m "not network" to skip live API calls)
 uv run epf backtest   # rolling-origin backtest of all models (≈ 30 min)
 uv run epf evaluate   # error metrics, Diebold-Mariano tests, interval coverage
 uv run epf battery    # battery arbitrage backtest on the stored forecasts (≈ 30 s)
+uv run epf live       # forecast tomorrow + battery schedule, score past days (≈ 5 min)
 uv run python -m epf.figures        # regenerate README figures
 uv run python notebooks/build_eda.py        # rebuild and execute the EDA notebook
 uv run python notebooks/build_backtest.py   # rebuild and execute the benchmarks notebook
