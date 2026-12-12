@@ -34,6 +34,7 @@ from epf import plots
 from epf.backtest import metrics, runner
 
 res = runner.load_results()
+res = res[res["model"].isin(["naive_d1", "naive_d7", "naive_weekly", "lear"])]
 summary = metrics.summary(res, reference="naive_d1")
 print(f"{summary.attrs['n_days']} test days, {summary.attrs['n_periods']:,} periods")
 summary.round(3)"""),

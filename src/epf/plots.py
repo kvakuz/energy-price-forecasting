@@ -304,7 +304,7 @@ def model_errors(summary: pd.DataFrame) -> plt.Figure:
     n_days = summary.attrs.get("n_days", "")
     _style(
         ax,
-        "Benchmark models: mean absolute error",
+        "Forecast models: mean absolute error",
         f"Rolling-origin backtest, {n_days} delivery days, 15-min periods. "
         "rMAE = MAE / MAE of Naive (D-1)",
         grid="x",
@@ -371,14 +371,6 @@ def monthly_mae(
             ms=4,
             label=MODEL_LABELS.get(model, model),
         )
-        ax.text(
-            m.index[-1] + pd.Timedelta(days=12),
-            m[model].iloc[-1],
-            MODEL_LABELS.get(model, model),
-            color=INK,
-            fontsize=9,
-            va="center",
-        )
     ax.legend(loc="upper left", frameon=False, fontsize=9)
     ax.set_ylim(0, None)
     last = r["day"].max()
@@ -411,4 +403,83 @@ def example_week(
     ax.xaxis.set_major_locator(mdates.DayLocator())
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%a %d"))
     _label(ax, y="PLN/MWh")
+    return fig
+
+
+# --- stage 4: machine learning and uncertainty ---------------------------------------------
+MODEL_LABELS |= {
+    "lgbm": "LightGBM",
+    "lgbm_cqr": "LightGBM + CQR",
+    "lear_conformal": "LEAR + conformal",
+    "ensemble": "Ensemble (LEAR + LightGBM)",
+}
+
+
+def fan_chart(results: pd.DataFrame, model: str, start: pd.Timestamp, days: int = 3) -> plt.Figure:
+    """Actual price and the model's 50% / 80% / 90% central intervals."""
+    end = start + pd.Timedelta(days=days)
+    r = results[(results["model"] == model) & (results["day"] >= start) & (results["day"] < end)]
+    r = r.sort_values("ts_utc")
+    t = r["ts_utc"].dt.tz_convert("Europe/Warsaw").dt.tz_localize(None)
+    fig, ax = plt.subplots(figsize=(10, 4.4))
+    for (lo, hi), color, label in [
+        (("q05", "q95"), "#cce3fd", "90% interval"),
+        (("q10", "q90"), "#91c3f8", "80% interval"),
+        (("q25", "q75"), "#338ced", "50% interval"),
+    ]:
+        ax.fill_between(t, r[lo], r[hi], color=color, lw=0, label=label, step="post")
+    ax.plot(t, r["y"], color=INK, lw=1.4, label="Actual", drawstyle="steps-post")
+    ax.axhline(0, color=BASE, lw=0.8)
+    ax.legend(loc="upper left", ncol=4, frameon=False, fontsize=9)
+    _style(
+        ax,
+        f"Probabilistic forecast: {MODEL_LABELS.get(model, model)}",
+        f"{days} days from {start:%d %b %Y}, 15-min periods, PLN/MWh",
+    )
+    ax.xaxis.set_major_locator(mdates.DayLocator())
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%a %d %b"))
+    _label(ax, y="PLN/MWh")
+    return fig
+
+
+def coverage(summary: pd.DataFrame) -> plt.Figure:
+    """Nominal vs. actual coverage of central intervals (calibration)."""
+    levels = sorted(int(c.split()[1][:-1]) for c in summary.columns if c.startswith("cover"))
+    fig, ax = plt.subplots(figsize=(6.4, 5))
+    ax.plot([30, 100], [30, 100], color=BASE, lw=1, ls="--")
+    ax.text(97, 93, "perfect\ncalibration", color=INK_2, fontsize=8.5, ha="right", va="top")
+    for model, color in zip(summary.index, SERIES, strict=False):
+        cov = [summary.loc[model, f"cover {lv}%"] for lv in levels]
+        ax.plot(
+            levels, cov, color=color, lw=2, marker="o", ms=6, label=MODEL_LABELS.get(model, model)
+        )
+    ax.set_xlim(30, 100)
+    ax.set_ylim(30, 100)
+    ax.set_xticks(levels)
+    ax.legend(loc="upper left", frameon=False, fontsize=9)
+    _style(
+        ax,
+        "Are the intervals honest?",
+        "Share of actual prices inside the central interval, %",
+        grid="both",
+    )
+    _label(ax, x="Nominal coverage, %", y="Actual coverage, %")
+    return fig
+
+
+def shap_groups(groups: pd.Series) -> plt.Figure:
+    """Mean |SHAP| by feature group: what moves the forecast."""
+    g = groups.sort_values()
+    fig, ax = plt.subplots(figsize=(8, 0.5 * len(g) + 1.6))
+    ax.barh(g.index, g.to_numpy(), color=BLUE, height=0.55)
+    for y, v in enumerate(g.to_numpy()):
+        ax.text(v + g.max() * 0.01, y, f"{v:.0f}", va="center", fontsize=9, color=INK)
+    ax.set_xlim(0, g.max() * 1.15)
+    _style(
+        ax,
+        "What drives the LightGBM forecast?",
+        "Mean |SHAP value| by feature group, PLN/MWh of the median forecast",
+        grid="x",
+    )
+    _label(ax, x="Mean |SHAP|, PLN/MWh")
     return fig

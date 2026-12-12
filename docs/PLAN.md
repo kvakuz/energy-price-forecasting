@@ -1,6 +1,6 @@
 # Plan projektu
 
-Status (2026-12-12): **etapy 0, 0b, 1, 2 i 3 gotowe** (szkielet, narzędzia, pipeline danych, EDA, benchmarki).
+Status (2026-12-12): **etapy 0–4 gotowe** (szkielet, narzędzia, pipeline danych, EDA, benchmarki, ML + niepewność).
 Klucz ENTSO-E **nie jest wymagany** – PSE + Energy-Charts + Open-Meteo. ENTSO-E = opcjonalne rozszerzenie.
 
 ## Kluczowa zasada
@@ -64,7 +64,12 @@ Warsztat przeniesiony z projektu piłkarskiego: testy Diebolda-Mariano, bootstra
       Wynik (01.07.2025–12.12.2026, 530 dni): LEAR MAE 118 vs naiwny D-1 160 zł/MWh (rMAE 0,73,
       DM p<0,001); naiwny tygodniowy ≈ D-1. Dane PSE o rzeczywistym zapotrzebowaniu/OZE
       publikowane ~1 dzień po dobie → w cechach z opóźnieniem 2 dni.
-- [ ] **4. ML + niepewność** (~1–2 tyg.) – LightGBM, kwantyle, conformal prediction, pinball/CRPS, SHAP
+- [x] **4. ML + niepewność** – LightGBM (7 modeli kwantylowych, okno rosnące, refit co tydzień,
+      hiperparametry i wariant celu wybrane na walidacji 04–06.2025), ensemble LEAR+LightGBM,
+      CQR i conformal dla LEAR (okno 56 dni), pinball/CRPS, pokrycie przedziałów, SHAP.
+      Wynik: LightGBM MAE 109 (−8% vs LEAR, DM p<0,001), ensemble 107; surowe kwantyle za wąskie
+      (90% → pokrycie 75%), CQR → 88% i istotnie niższy pinball. Jesień 2026: ceny powyżej zakresu
+      treningowego → drzewa tracą przewagę nad LEAR.
 - [ ] **5. Bateria** (~1–2 tyg.) – LP (`pulp`/`cvxpy`): SoC, moc, sprawność, koszt cyklu;
       strategie: perfect foresight / deterministyczna / **stochastyczna (scenariusze)** / baseline / reguła;
       **wartość prognozy w zł** (punkt 2 i 3)

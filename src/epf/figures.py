@@ -38,17 +38,26 @@ def build_all(d: dict[str, pd.DataFrame] | None = None) -> dict[str, plots.plt.F
 
 
 def build_backtest(results: pd.DataFrame | None = None) -> dict[str, plots.plt.Figure]:
-    """Stage-3 figures from data/results/forecasts.parquet (run ``epf backtest`` first)."""
+    """Model figures from data/results/forecasts.parquet (run ``epf backtest`` first)."""
+    from epf.analysis.explain import shap_importance
     from epf.backtest import metrics, runner
+    from epf.backtest import probabilistic as pr
 
-    res = runner.load_results() if results is None else results
-    summary = metrics.summary(res, reference="naive_d1")
+    res = runner.with_derived(runner.load_results() if results is None else results)
+    point = res[~res["model"].str.endswith(("_cqr", "_conformal"))]
+    summary = metrics.summary(point, reference="naive_d1")
     order = list(summary.index)
+    prob = res[res["model"].isin(["lgbm", "lgbm_cqr", "lear_conformal"])]
+    data = runner.feature_table()
+    _, groups = shap_importance(data, data["day"].max() + pd.Timedelta(days=1), runner.TEST_START)
     return {
         "model_errors": plots.model_errors(summary),
-        "dm_test": plots.dm_heatmap(metrics.dm_matrix(res).loc[order, order]),
-        "monthly_mae": plots.monthly_mae(res),
-        "example_week": plots.example_week(res, pd.Timestamp("2026-04-13")),
+        "dm_test": plots.dm_heatmap(metrics.dm_matrix(point).loc[order, order]),
+        "monthly_mae": plots.monthly_mae(point, models=("naive_d1", "lear", "lgbm")),
+        "example_week": plots.example_week(point, pd.Timestamp("2026-04-13"), ("lgbm", "lear")),
+        "fan_chart": plots.fan_chart(res, "lgbm_cqr", pd.Timestamp("2026-04-17")),
+        "coverage": plots.coverage(pr.prob_summary(prob)),
+        "shap_groups": plots.shap_groups(groups),
     }
 
 

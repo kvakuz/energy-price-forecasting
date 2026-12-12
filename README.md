@@ -40,7 +40,7 @@ information sets costs little accuracy.
 and the median daily spread rose to 865 PLN/MWh in 2026. The benchmark to beat is
 "same hour yesterday": MAE 143 PLN/MWh.
 
-## Benchmarks: an honest backtest
+## Forecasting: an honest backtest
 
 Every model is evaluated in a **rolling-origin backtest**: for each delivery day it is refitted
 only on the days before it and fed only **point-in-time features**, i.e. information that was
@@ -58,11 +58,30 @@ forecast by **27%** (MAE 118 vs 160 PLN/MWh). The Diebold–Mariano test confirm
 not luck (p < 0.001 against every naive model). Unlike in many other markets, the "weekly"
 naive model is not better than yesterday's price in Poland (p = 0.42).
 
-<img src="report/figures/monthly_mae.png" width="720" alt="Monthly MAE of LEAR and the naive model">
+### Machine learning and honest uncertainty
 
-Errors grow with the price level and volatility: the autumn of 2026 is much harder than 2025.
-LEAR is the bar for the machine-learning and probabilistic models of the next stage
-(details: `notebooks/02_benchmarks.ipynb`).
+**LightGBM** (quantile models on all 15-minute periods, point-in-time weather forecasts for
+eight locations, weekly refit) improves on LEAR by another **8%** (MAE 109 vs 118 PLN/MWh,
+DM p < 0.001); the average of the two models is best (107). Hyper-parameters were fixed on
+a validation period before the test period.
+
+<img src="report/figures/monthly_mae.png" width="720" alt="Monthly MAE of the naive model, LEAR and LightGBM">
+
+Errors grow with the price level: in the autumn of 2026 prices rose above anything in the
+training data, and the trees lose their edge over the linear LEAR, since they cannot extrapolate.
+
+For a battery the whole distribution matters. Raw quantile models are **overconfident**: their
+90% interval contains only 75% of the actual prices. **Conformalized quantile regression**
+(recalibrated every day on the last 56 days) restores the coverage to 88% and lowers the
+pinball loss significantly (DM p < 0.001).
+
+<img src="report/figures/coverage.png" width="480" alt="Nominal vs actual coverage of prediction intervals">
+
+<img src="report/figures/fan_chart.png" width="720" alt="Probabilistic forecast with 50/80/90% intervals">
+
+SHAP values show what the model learned: after recent prices, the **solar and wind forecasts**
+are the main drivers (the merit-order effect from the EDA). Details:
+`notebooks/02_benchmarks.ipynb`, `notebooks/03_ml_uncertainty.ipynb`.
 
 ## Project structure
 
@@ -91,11 +110,12 @@ uv sync
 uv run epf download   # download / update all data into data/raw (≈ 25 min the first time)
 uv run epf check      # data quality report (gaps, duplicates, nulls)
 uv run pytest         # tests (add -m "not network" to skip live API calls)
-uv run epf backtest   # rolling-origin backtest of the benchmark models (≈ 15 min)
-uv run epf evaluate   # error metrics and Diebold-Mariano tests
+uv run epf backtest   # rolling-origin backtest of all models (≈ 30 min)
+uv run epf evaluate   # error metrics, Diebold-Mariano tests, interval coverage
 uv run python -m epf.figures        # regenerate README figures
 uv run python notebooks/build_eda.py        # rebuild and execute the EDA notebook
 uv run python notebooks/build_backtest.py   # rebuild and execute the benchmarks notebook
+uv run python notebooks/build_ml.py         # rebuild and execute the ML / uncertainty notebook
 ```
 
 Data is stored as monthly Parquet files and can be queried with DuckDB:

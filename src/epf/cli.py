@@ -28,6 +28,9 @@ def main(argv: list[str] | None = None) -> None:
     bt.add_argument("--start", type=date.fromisoformat, help="first test day (default 2025-07-01)")
     bt.add_argument("--end", type=date.fromisoformat, help="last test day (default: latest)")
     bt.add_argument("--jobs", type=int, help="parallel processes (default: CPUs - 1)")
+    bt.add_argument(
+        "--models", nargs="+", help="default: all (naive_d1 naive_d7 naive_weekly lear lgbm)"
+    )
 
     sub.add_parser("evaluate", help="error metrics and Diebold-Mariano tests of the backtest")
 
@@ -43,7 +46,7 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "backtest":
         from epf.backtest import runner
 
-        kw = {"n_jobs": args.jobs}
+        kw = {"n_jobs": args.jobs, "models": args.models}
         if args.start:
             kw["start"] = pd.Timestamp(args.start)
         if args.end:
@@ -51,13 +54,20 @@ def main(argv: list[str] | None = None) -> None:
         runner.run_all(**kw)
     elif args.command == "evaluate":
         from epf.backtest import metrics, runner
+        from epf.backtest import probabilistic as pr
 
-        res = runner.load_results()
-        s = metrics.summary(res, reference="naive_d1")
-        print(f"{s.attrs['n_days']} days, {s.attrs['n_periods']} periods")
+        res = runner.with_derived(runner.load_results())
+        point = res[~res["model"].str.endswith(("_cqr", "_conformal"))]
+        s = metrics.summary(point, reference="naive_d1")
+        print(f"Point forecasts: {s.attrs['n_days']} days, {s.attrs['n_periods']} periods")
         print(s.round(3).to_string())
         print("\nDiebold-Mariano p-values (row more accurate than column):")
-        print(metrics.dm_matrix(res).round(4).to_string())
+        print(metrics.dm_matrix(point).round(4).to_string())
+        prob = res[res["model"].isin(["lgbm", "lgbm_cqr", "lear_conformal"])]
+        if prob["model"].nunique() > 1:
+            ps = pr.prob_summary(prob)
+            print(f"\nProbabilistic forecasts: {ps.attrs['n_days']} days")
+            print(ps.round(1).to_string())
 
 
 if __name__ == "__main__":
