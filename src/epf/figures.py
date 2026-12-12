@@ -1,4 +1,4 @@
-"""Regenerate all EDA figures into report/figures: ``uv run python -m epf.figures``."""
+"""Regenerate all figures into report/figures: ``uv run python -m epf.figures``."""
 
 from __future__ import annotations
 
@@ -37,8 +37,28 @@ def build_all(d: dict[str, pd.DataFrame] | None = None) -> dict[str, plots.plt.F
     }
 
 
+def build_backtest(results: pd.DataFrame | None = None) -> dict[str, plots.plt.Figure]:
+    """Stage-3 figures from data/results/forecasts.parquet (run ``epf backtest`` first)."""
+    from epf.backtest import metrics, runner
+
+    res = runner.load_results() if results is None else results
+    summary = metrics.summary(res, reference="naive_d1")
+    order = list(summary.index)
+    return {
+        "model_errors": plots.model_errors(summary),
+        "dm_test": plots.dm_heatmap(metrics.dm_matrix(res).loc[order, order]),
+        "monthly_mae": plots.monthly_mae(res),
+        "example_week": plots.example_week(res, pd.Timestamp("2026-04-13")),
+    }
+
+
 def main() -> None:
-    for name, fig in build_all().items():
+    figs = build_all()
+    try:
+        figs |= build_backtest()
+    except FileNotFoundError:
+        print("no backtest results yet: run `uv run epf backtest` for the model figures")
+    for name, fig in figs.items():
         print(plots.save(fig, name))
         plots.plt.close(fig)
 
