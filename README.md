@@ -6,21 +6,21 @@ LightGBM quantiles and commits a schedule for a 1 MW / 2 MWh battery. Once the p
 are published, the forecast and the schedule are scored here. Nothing is edited
 afterwards: the git history of this branch is the audit trail.
 
-## Latest forecast: Tuesday 29 December 2026
+## Latest forecast: Wednesday 30 December 2026
 
-Committed before 28 Dec 12:00 Warsaw time. File: [`forecasts/2026-12-29.csv`](forecasts/2026-12-29.csv)
+Committed before 29 Dec 12:00 Warsaw time. File: [`forecasts/2026-12-30.csv`](forecasts/2026-12-30.csv)
 
 ![tomorrow](tomorrow.png)
 
-## Track record: 17 days (13 Dec 2026 – 29 Dec 2026)
+## Track record: 18 days (13 Dec 2026 – 30 Dec 2026)
 
 | | Model | Naive (D-1) |
 |---|---|---|
-| MAE, PLN/MWh | 151.7 | 258.1 |
-| Battery profit, PLN | 11,436 | 4,916 |
-| Share of perfect foresight | 56% | 24% |
+| MAE, PLN/MWh | 148.8 | 251.5 |
+| Battery profit, PLN | 11,797 | 4,915 |
+| Share of perfect foresight | 57% | 24% |
 
-Interval coverage: 80% → 93%, 90% → 98%.
+Interval coverage: 80% → 94%, 90% → 98%.
 
 ![track record](track_record.png)
 
@@ -28,6 +28,7 @@ Last days:
 
 | Day | MAE model | MAE naive | Profit | Naive profit | Perfect |
 |---|---|---|---|---|---|
+| 2026-12-30 | 100 | 139 | 361 | -1 | 626 |
 | 2026-12-29 | 91 | 129 | 506 | 499 | 643 |
 | 2026-12-28 | 74 | 225 | 356 | -695 | 831 |
 | 2026-12-27 | 192 | 233 | 232 | -354 | 698 |
@@ -41,4 +42,3 @@ Last days:
 | 2026-12-19 | 104 | 181 | 339 | -90 | 815 |
 | 2026-12-18 | 128 | 199 | 667 | 461 | 1058 |
 | 2026-12-17 | 100 | 117 | 979 | 551 | 1332 |
-| 2026-12-16 | 145 | 377 | 61 | -612 | 437 |
